@@ -24,6 +24,15 @@ env/
 data/
 output/
 
+# Node / frontend build
+node_modules/
+frontend/dist/
+*.local
+
+# 本地数据库/日志
+*.log
+logs/
+
 # Editors / OS
 .idea/
 .vscode/

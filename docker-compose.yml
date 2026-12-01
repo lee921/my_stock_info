@@ -1,0 +1,39 @@
+# 生产部署：PostgreSQL + Redis + 应用
+# 使用前将 .env 中 DATABASE_URL / REDIS_URL 指向下列服务，并设 EMBEDDED_PG=false
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: stock
+      POSTGRES_PASSWORD: stock
+      POSTGRES_DB: stock_flow
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stock -d stock_flow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    volumes:
+      - redisdata:/data
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://stock:stock@postgres:5432/stock_flow
+      REDIS_URL: redis://redis:6379/0
+      EMBEDDED_PG: "false"
+      SCHEDULER_ENABLED: "true"
+    ports: ["8000:8000"]
+
+volumes:
+  pgdata:
+  redisdata:
