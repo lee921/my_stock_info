@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import SectorInfo, SectorMoneyFlow, SectorQuote
+from app.models import SectorInfo, SectorMinuteQuote, SectorMoneyFlow, SectorQuote
 from app.repositories.bulk import chunks
 from app.sources.eastmoney.schemas import SectorRecord
 
@@ -299,3 +299,47 @@ def insert_flows_if_missing(db: Session, records: list[SectorRecord]) -> int:
         db.execute(stmt)
     db.commit()
     return len(missing)
+
+
+def upsert_minute_quotes(db: Session, rows: list[dict]) -> int:
+    """写入分钟级行情快照，按 (sector_code, bar_time) 幂等。"""
+    if not rows:
+        return 0
+    rows = _dedupe(rows, ("sector_code", "bar_time"))
+    # 每行 13 个字段：sector_code/bar_time/trade_date/period_minutes/open/close/high/low/volume/amount/source(+隐式 id/默认值)
+    for batch in chunks(rows, columns=11):
+        stmt = insert(SectorMinuteQuote).values(list(batch))
+        stmt = stmt.on_conflict_do_update(
+            constraint="uq_sector_minute_bar",
+            set_={
+                "close_price": stmt.excluded.close_price,
+                "high_price": stmt.excluded.high_price,
+                "low_price": stmt.excluded.low_price,
+                "volume": stmt.excluded.volume,
+                "amount": stmt.excluded.amount,
+            },
+        )
+        db.execute(stmt)
+    db.commit()
+    return len(rows)
+
+
+def minute_quotes(
+    db: Session, sector_code: str, since: datetime | None = None, limit: int = 2000
+) -> list[SectorMinuteQuote]:
+    stmt = select(SectorMinuteQuote).where(SectorMinuteQuote.sector_code == sector_code)
+    if since:
+        stmt = stmt.where(SectorMinuteQuote.bar_time >= since)
+    return list(db.scalars(stmt.order_by(SectorMinuteQuote.bar_time.desc()).limit(limit)))[::-1]
+
+
+def has_minute_data(db: Session, sector_code: str) -> bool:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(SectorMinuteQuote)
+            .where(SectorMinuteQuote.sector_code == sector_code)
+            .limit(1)
+        )
+        or 0
+    ) > 0

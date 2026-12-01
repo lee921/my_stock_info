@@ -100,3 +100,31 @@ class CollectRun(Base):
     message: Mapped[str | None] = mapped_column(String(1024))
     error: Mapped[str | None] = mapped_column(String(2048))
     is_market_time: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SectorMinuteQuote(Base):
+    """板块分钟级行情快照（成交额/成交量/价格）。
+
+    与 SectorMoneyFlow 分开存储：分钟行情来自 K 线接口，资金流来自 fflow 接口，
+    两者的可用性、更新频率和数据源限制不同，混在一张表会导致口径混乱。
+    """
+
+    __tablename__ = "sector_minute_quote"
+    __table_args__ = (
+        UniqueConstraint("sector_code", "bar_time", name="uq_sector_minute_bar"),
+        Index("ix_sector_minute_code_time", "sector_code", "bar_time"),
+        Index("ix_sector_minute_trade_date", "trade_date"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    sector_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    bar_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    trade_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    period_minutes: Mapped[int] = mapped_column(default=1)  # 1/5/15/30/60
+    open_price: Mapped[float | None] = mapped_column(Numeric(18, 4))
+    close_price: Mapped[float | None] = mapped_column(Numeric(18, 4))
+    high_price: Mapped[float | None] = mapped_column(Numeric(18, 4))
+    low_price: Mapped[float | None] = mapped_column(Numeric(18, 4))
+    volume: Mapped[float | None] = mapped_column(Numeric(22, 2))
+    amount: Mapped[float | None] = mapped_column(Numeric(22, 2))
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="eastmoney:kline")

@@ -20,6 +20,7 @@
 .venv/bin/python scripts/init_sectors.py            # 采集板块列表与当日资金
 .venv/bin/python scripts/sync_constituents.py       # 同步全部板块成分股
 .venv/bin/python scripts/backfill_concept_flow.py   # 回补概念板块 20 日历史资金
+.venv/bin/python scripts/collect_minute.py          # 采集分钟级行情（需 push2his 可访问）
 ```
 
 打开 <http://127.0.0.1:8000> 查看界面，<http://127.0.0.1:8000/docs> 查看 API 文档。

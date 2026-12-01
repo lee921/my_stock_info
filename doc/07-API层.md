@@ -30,6 +30,8 @@ HTTP 入口：参数校验、调用服务、转换成响应契约。**不写 SQL
 | GET | `/api/sectors/{code}/quote` | 最新行情 |
 | GET | `/api/sectors/{code}/money-flow` | 最新资金 + 窗口增量 |
 | GET | `/api/sectors/{code}/money-flow/history` | 历史资金序列 |
+| GET | `/api/sectors/{code}/trend` | 多周期趋势（1m/5m/15m/30m/daily） |
+| GET | `/api/sectors/intraday/availability` | 分钟级数据可用性 |
 | GET | `/api/sectors/ranking/inflow` | 主力净流入排名 |
 | GET | `/api/sectors/ranking/outflow` | 主力净流出排名 |
 | GET | `/api/sectors/ranking/acceleration` | 资金增速排名 |

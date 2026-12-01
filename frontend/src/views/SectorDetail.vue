@@ -69,10 +69,32 @@
         </PanelCard>
       </div>
 
-      <!-- 资金趋势 -->
+      <!-- 资金趋势（多周期） -->
       <PanelCard title="板块资金趋势" icon="📉">
-        <div v-if="!history.length" class="empty">{{ historyMessage }}</div>
-        <LineTrend v-else :series="trendSeries" :y-formatter="(v) => formatAxisMoney(v)" />
+        <template #actions>
+          <div class="seg">
+            <button
+              v-for="g in granularities"
+              :key="g.key"
+              :class="{ active: granularity === g.key }"
+              @click="switchGranularity(g.key)"
+            >{{ g.label }}</button>
+          </div>
+        </template>
+        <div v-if="trendUnavailable" class="notice">{{ trendMessage }}</div>
+        <template v-else>
+          <div class="trend-meta" v-if="trendMeta">
+            <span v-if="trendMeta.tradeDate">交易日 {{ trendMeta.tradeDate }}</span>
+            <span v-if="trendMeta.count">{{ trendMeta.count }} 个数据点</span>
+            <span>{{ granularityLabel }}</span>
+          </div>
+          <LineTrend
+            v-if="trendSeries.length && trendSeries[0].points.length"
+            :series="trendSeries"
+            :y-formatter="(v) => formatAxisMoney(v)"
+          />
+          <div v-else class="empty">该周期暂无数据</div>
+        </template>
       </PanelCard>
 
       <!-- 成分股 -->
@@ -94,7 +116,7 @@ import StockTable from '../components/tables/StockTable.vue'
 import LineTrend from '../components/charts/LineTrend.vue'
 import { formatCount, formatMoney, formatPct, trendClass } from '../composables/useFormat'
 import { listSectors, getSector, getSectorStocks, getSectorQuote } from '../api/sectors'
-import { getSectorFlowHistory, getSectorMoneyFlow } from '../api/moneyFlow'
+import { getIntradayAvailability, getSectorFlowHistory, getSectorMoneyFlow, getSectorTrend } from '../api/moneyFlow'
 import { getStock } from '../api/stocks'
 
 const route = useRoute()
@@ -125,21 +147,68 @@ const tiers = computed(() => [
   { label: '小单净额', value: flow.value.small_net }
 ])
 
-// 日频序列显示日期，分钟级序列显示时分；混用会让日频数据全显示成 00:00
-const isDaily = computed(() => flow.value.series_granularity === 'daily')
+// ---- 多周期趋势 ----
+const granularities = [
+  { key: '1m', label: '分时' },
+  { key: '5m', label: '5分钟' },
+  { key: '15m', label: '15分钟' },
+  { key: '30m', label: '30分钟' },
+  { key: 'daily', label: '日频' }
+]
+const granularity = ref('daily')
+const trendPoints = ref([])
+const trendAvailable = ref(true)
+const trendMessage = ref('')
+const intraday = ref({ available: false })
 
-function pointLabel(value) {
-  const d = new Date(value)
-  const pad = (n) => String(n).padStart(2, '0')
-  if (isDaily.value) return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+const granularityLabel = computed(
+  () => granularities.find((g) => g.key === granularity.value)?.label || ''
+)
+const trendUnavailable = computed(() => !trendAvailable.value)
+
+const trendMeta = computed(() => {
+  if (!trendPoints.value.length) return null
+  return {
+    tradeDate: String(trendPoints.value[0].time).slice(0, 10),
+    count: trendPoints.value.length
+  }
+})
 
 const trendSeries = computed(() => {
-  if (!history.value.length) return []
-  const points = history.value.map((p) => [pointLabel(p.record_time), p.main_net_inflow])
-  return [{ name: '主力净流入', points, color: '#ef4444', area: true }]
+  const pts = trendPoints.value
+  if (!pts.length) return []
+  const isDaily = granularity.value === 'daily'
+  const pad = (n) => String(n).padStart(2, '0')
+  const label = (iso) => {
+    const d = new Date(iso)
+    if (isDaily) return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  }
+  const points = pts.map((p) => [
+    label(p.time),
+    isDaily ? p.main_net_inflow : p.amount
+  ])
+  return [
+    {
+      name: isDaily ? '主力净流入' : '成交额',
+      points,
+      color: isDaily ? '#ef4444' : '#3b82f6',
+      area: true
+    }
+  ]
 })
+
+async function loadTrend() {
+  const data = await getSectorTrend(code.value, granularity.value)
+  trendAvailable.value = data.available
+  trendMessage.value = data.message || ''
+  trendPoints.value = data.points || []
+}
+
+function switchGranularity(g) {
+  granularity.value = g
+  loadTrend()
+}
 
 // 坐标轴刻度：用更紧凑的表示，保证小量级也能区分
 function formatAxisMoney(v) {
@@ -179,6 +248,7 @@ async function loadDetail() {
   const hh = h.status === 'fulfilled' ? h.value : { points: [] }
   history.value = hh.points || []
   historyMessage.value = history.value.length ? '' : '暂无历史资金序列（分钟级接口受限或尚未采集）'
+  await loadTrend()
 }
 
 function selectSector(c) {
@@ -197,7 +267,17 @@ watch(() => route.params.code, (c) => {
   if (c && c !== code.value) { code.value = c; loadDetail() }
 })
 
-loadSectors().then(loadDetail)
+async function init() {
+  try {
+    intraday.value = await getIntradayAvailability()
+  } catch {
+    intraday.value = { available: false }
+  }
+  await loadSectors()
+  await loadDetail()
+}
+
+init()
 </script>
 
 <style scoped>
