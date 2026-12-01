@@ -25,6 +25,7 @@
         :empty-text="message || '暂无数据'"
         @select="goSector"
       />
+      <div v-if="!rows.length && hint" class="notice" style="margin-top: 12px">{{ hint }}</div>
       <div v-if="error" class="notice" style="margin-top: 12px">接口异常：{{ error }}</div>
     </PanelCard>
   </div>
@@ -46,6 +47,7 @@ const sectorType = ref('industry')
 const kind = ref('inflow')
 const rows = ref([])
 const message = ref('')
+const hint = ref('')
 
 const tabs = [
   { key: 'inflow', label: '净流入' },
@@ -71,7 +73,18 @@ const { error, refresh } = usePolling(async () => {
   const data = await fetchers[kind.value](params)
   rows.value = data.items || []
   message.value = data.message || ''
+  hint.value = explainEmpty()
 })
+
+// 成交额数据源限制说明：概念板块来自历史资金报表，行业板块无对应接口
+function explainEmpty() {
+  if (rows.value.length) return ''
+  if (kind.value === 'amount' && sectorType.value === 'industry') {
+    return '行业板块成交额数据源未提供：东方财富行业资金报表不含成交额字段，'
+      + '历史资金报表仅覆盖概念板块。切换「概念」可查看成交额排名。'
+  }
+  return ''
+}
 
 function switchType(t) { sectorType.value = t; refresh() }
 function switchKind(k) { kind.value = k; refresh() }

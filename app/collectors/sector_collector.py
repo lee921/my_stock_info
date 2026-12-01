@@ -3,8 +3,11 @@ from __future__ import annotations
 
 from app.collectors.base import BaseCollector
 from app.core.database import get_session_factory
+from app.core.logger import get_logger
 from app.repositories import sector_repo
-from app.sources.eastmoney import fetch_sectors
+from app.sources.eastmoney import fetch_concept_amount_by_date, fetch_sectors
+
+log = get_logger(__name__)
 
 
 class SectorCollector(BaseCollector):
@@ -21,6 +24,21 @@ class SectorCollector(BaseCollector):
             for sector_type in self.sector_types:
                 records = await fetch_sectors(client, sector_type)
                 by_type[sector_type] = len(records)
+
+                # 当日资金报表不含成交额：概念板块从历史报表按交易日补齐
+                if sector_type == "concept" and records:
+                    trade_date = records[0].trade_date
+                    if trade_date is not None:
+                        amounts = await fetch_concept_amount_by_date(
+                            client, trade_date.strftime("%Y-%m-%d")
+                        )
+                        filled = 0
+                        for r in records:
+                            if r.amount is None and r.sector_code in amounts:
+                                r.amount = amounts[r.sector_code]
+                                filled += 1
+                        log.info("concept_amount_filled", filled=filled, total=len(records))
+
                 total_info += sector_repo.upsert_sector_info(session, records)
                 total_quotes += sector_repo.upsert_sector_quotes(session, records)
                 total_flows += sector_repo.upsert_sector_flows(session, records)

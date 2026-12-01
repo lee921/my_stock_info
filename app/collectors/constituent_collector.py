@@ -11,14 +11,42 @@ log = get_logger(__name__)
 
 
 class ConstituentCollector(BaseCollector):
+    """全量同步板块成分股。
+
+    force=False 时跳过已有当前成分股的板块，便于中断后继续跑。
+    """
+
     name = "constituent_sync"
 
+    def __init__(self, force: bool = False, limit: int | None = None) -> None:
+        self.force = force
+        self.limit = limit
+
     async def collect(self, client) -> dict:
+        from sqlalchemy import distinct, select
+
+        from app.models import SectorStockRelation
+
         session = get_session_factory()()
         try:
             sectors = sector_repo.list_sectors(session)
             if not sectors:
                 return {"rows_written": 0, "message": "无板块基础数据，跳过成分股同步"}
+
+            if not self.force:
+                done = set(
+                    session.execute(
+                        select(distinct(SectorStockRelation.sector_code)).where(
+                            SectorStockRelation.is_current.is_(True)
+                        )
+                    ).scalars()
+                )
+                skipped = len([s for s in sectors if s.sector_code in done])
+                sectors = [s for s in sectors if s.sector_code not in done]
+                log.info("constituent_sync_skip_done", skipped=skipped, remaining=len(sectors))
+
+            if self.limit:
+                sectors = sectors[: self.limit]
 
             total_added = total_removed = 0
             processed = failed = 0

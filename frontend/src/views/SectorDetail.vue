@@ -26,7 +26,7 @@
         <KpiCard label="板块涨跌幅" :value="formatPct(quote.change_pct)" :trend="quote.change_pct" :sub="detail.sector_name" icon="📈" />
         <KpiCard label="主力净流入" :value="formatMoney(flow.main_net_inflow, { signed: true })" :trend="flow.main_net_inflow" icon="💰" accent="accent-up" />
         <KpiCard label="流入占比" :value="formatPct(flow.main_net_ratio)" :trend="flow.main_net_ratio" icon="📊" />
-        <KpiCard label="成分股数量" :value="formatCount(detail.constituent_count)" :sub="detail.sector_type === 'concept' ? '概念板块' : '行业板块'" icon="🧾" />
+        <KpiCard label="成交额" :value="formatMoney(quote.amount ?? flow.amount)" :sub="`成分股 ${formatCount(detail.constituent_count)} 只`" icon="💵" />
       </div>
 
       <!-- 分档资金 + 窗口 -->

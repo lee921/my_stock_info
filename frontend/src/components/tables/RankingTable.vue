@@ -6,12 +6,13 @@
         <th class="left">{{ nameLabel }}</th>
         <th>涨跌幅</th>
         <th>主力净流入</th>
+        <th>成交额</th>
         <th>流入占比</th>
       </tr>
     </thead>
     <tbody>
       <tr v-if="!rows.length">
-        <td colspan="5" class="empty-cell">
+        <td colspan="6" class="empty-cell">
           <div class="empty">{{ emptyText }}</div>
         </td>
       </tr>
@@ -23,6 +24,7 @@
         </td>
         <td :class="trendClass(row.change_pct)">{{ formatPct(row.change_pct) }}</td>
         <td :class="trendClass(row.main_net_inflow)">{{ formatMoney(row.main_net_inflow, { signed: true }) }}</td>
+        <td>{{ formatMoney(row.amount) }}</td>
         <td :class="trendClass(row.main_net_ratio)">{{ formatPct(row.main_net_ratio) }}</td>
       </tr>
     </tbody>

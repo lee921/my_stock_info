@@ -197,3 +197,34 @@ async def fetch_flow_board_by_date(
             break
         page += 1
     return [r for r in records if r.sector_code]
+
+
+async def fetch_concept_amount_by_date(
+    client: EastmoneyClient, trade_date: str, page_size: int = 500
+) -> dict[str, float]:
+    """按交易日获取概念板块成交额，返回 {sector_code: 成交额(元)}。
+
+    当日的行业/概念资金报表都不含成交额，只有 RPT_FUNDFLOW_BOARD 有 AMOUNT 字段，
+    且单位为万元，这里统一换算为元。
+    """
+    amounts: dict[str, float] = {}
+    page = 1
+    while True:
+        data = await client.get_datacenter_report(
+            "RPT_FUNDFLOW_BOARD",
+            page=page,
+            page_size=page_size,
+            filter_expr=f"(TRADE_DATE='{trade_date}')",
+        )
+        result = data["result"]
+        rows = result.get("data") or []
+        for row in rows:
+            code = str(row.get("BOARD_CODE1") or "")
+            amount = _yuan_from_wan(row.get("AMOUNT"))
+            if code and amount is not None:
+                amounts[code] = amount
+        total = int(result.get("count") or 0)
+        if not rows or page * page_size >= total:
+            break
+        page += 1
+    return amounts
