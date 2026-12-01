@@ -15,14 +15,16 @@ def client(_test_env):
 
     init_db()
     session = get_session_factory()()
+    # 使用 ZZTEST 前缀而非真实板块代码格式，即使误连开发库也一眼可辨，
+    # 且不会与真实板块（BKxxxx）冲突。
     # 幂等：同一测试库被重复使用时先清理
-    session.query(SectorMoneyFlow).filter(SectorMoneyFlow.sector_code == "BK0001").delete()
-    session.query(SectorInfo).filter(SectorInfo.sector_code == "BK0001").delete()
+    session.query(SectorMoneyFlow).filter(SectorMoneyFlow.sector_code == "ZZTEST").delete()
+    session.query(SectorInfo).filter(SectorInfo.sector_code == "ZZTEST").delete()
     session.commit()
-    session.add(SectorInfo(sector_code="BK0001", sector_name="测试板块", sector_type="concept"))
+    session.add(SectorInfo(sector_code="ZZTEST", sector_name="测试专用板块", sector_type="concept"))
     session.add(
         SectorMoneyFlow(
-            sector_code="BK0001",
+            sector_code="ZZTEST",
             record_time=datetime(2026, 12, 1, 10, 30),
             trade_date=datetime(2026, 12, 1),
             main_net_inflow=500000000,
@@ -46,14 +48,14 @@ def test_list_sectors(client):
 
 
 def test_sector_money_flow(client):
-    data = client.get("/api/sectors/BK0001/money-flow").json()
+    data = client.get("/api/sectors/ZZTEST/money-flow").json()
     assert data["main_net_inflow"] == 500000000.0
     assert len(data["windows"]) == 3
 
 
 def test_ranking_inflow(client):
     data = client.get("/api/sectors/ranking/inflow").json()
-    assert data["items"][0]["sector_code"] == "BK0001"
+    assert data["items"][0]["sector_code"] == "ZZTEST"
     assert data["items"][0]["rank"] == 1
 
 

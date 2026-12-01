@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db
 from app.models import SectorInfo, SectorMoneyFlow, SectorStockRelation, StockInfo
 from app.repositories import money_flow_repo
+from app.services import freshness_service
 
 router = APIRouter(prefix="/system", tags=["system"])
 
@@ -59,10 +60,26 @@ def jobs(limit: int = 50, db: Session = Depends(get_db)) -> dict:
 
 @router.get("/freshness", summary="数据新鲜度")
 def freshness(db: Session = Depends(get_db)) -> dict:
-    latest_flow = db.scalar(select(func.max(SectorMoneyFlow.record_time)))
+    """数据新鲜度。
+
+    注意：latest_trade_date 是数据所属交易日（日频数据恒为 00:00），
+    latest_collected_at 才是本系统采集入库的时间，判断新鲜度看后者。
+    """
+    latest = db.scalar(
+        select(SectorMoneyFlow).order_by(SectorMoneyFlow.record_time.desc()).limit(1)
+    )
     latest_run = money_flow_repo.recent_runs(db, 1)
+    evaluation = freshness_service.evaluate(
+        latest.record_time if latest else None,
+        latest.collected_at if latest else None,
+    )
     return {
-        "latest_flow_time": latest_flow,
+        "latest_trade_date": latest.trade_date if latest else None,
+        "latest_record_time": latest.record_time if latest else None,
+        "latest_collected_at": latest.collected_at if latest else None,
+        "is_stale": evaluation["is_stale"],
+        "lag_seconds": evaluation["lag_seconds"],
+        "message": evaluation["message"],
         "latest_job": latest_run[0].job_name if latest_run else None,
         "latest_job_status": latest_run[0].status if latest_run else None,
         "latest_job_finished_at": latest_run[0].finished_at if latest_run else None,

@@ -27,11 +27,11 @@
         icon="📈"
       />
       <KpiCard
-        label="数据时点"
-        :value="latestTime"
-        :sub="freshnessStatus"
+        label="数据状态"
+        :value="freshness.is_stale ? '数据滞后' : '已更新'"
+        :sub="freshness.message || '尚无采集记录'"
         icon="⏱"
-        accent="accent-down"
+        :accent="freshness.is_stale ? 'accent-down' : ''"
       />
     </div>
 
@@ -68,6 +68,14 @@
     </div>
 
     <div v-if="error" class="notice">接口异常：{{ error }}</div>
+    <div v-if="freshness.latest_job" class="notice">
+      数据所属交易日：{{ tradeDateText }}；
+      最近采集任务：{{ freshness.latest_job }}（{{ freshness.latest_job_status }}，
+      {{ formatDateTime(freshness.latest_job_finished_at) }}）。
+      <template v-if="freshness.latest_trade_date && String(freshness.latest_trade_date).includes('00:00:00')">
+        日频数据没有盘中时分，交易日显示为当日。
+      </template>
+    </div>
     <div class="notice">
       资金分类为数据供应商依据成交特征统计的结果，不等同于真实机构资金流向；
       行业与概念板块成分股存在重叠，各板块净流入不可简单相加。数据仅供参考，不构成投资建议。
@@ -126,11 +134,10 @@ const inflowCount = computed(
 )
 const outflowCount = computed(() => totalCount.value - inflowCount.value)
 
-const latestTime = computed(() => formatDateTime(freshness.value.latest_flow_time))
-const freshnessStatus = computed(() => {
-  const job = freshness.value.latest_job
-  if (!job) return '尚无采集任务'
-  return `最近任务：${job} · ${freshness.value.latest_job_status || '--'}`
+// 数据所属交易日（日频数据时分恒为 00:00，单独展示避免误解）
+const tradeDateText = computed(() => {
+  const d = freshness.value.latest_trade_date
+  return d ? String(d).slice(0, 10) : '--'
 })
 
 const distributionItems = computed(() => {
