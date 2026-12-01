@@ -84,9 +84,13 @@
         <div v-if="trendUnavailable" class="notice">{{ trendMessage }}</div>
         <template v-else>
           <div class="trend-meta" v-if="trendMeta">
-            <span v-if="trendMeta.tradeDate">交易日 {{ trendMeta.tradeDate }}</span>
-            <span v-if="trendMeta.count">{{ trendMeta.count }} 个数据点</span>
-            <span>{{ granularityLabel }}</span>
+            <span class="trend-meta-item" v-if="trendMeta.tradeDate">
+              {{ trendMeta.tradeDate.includes('~') ? '区间' : '交易日' }} {{ trendMeta.tradeDate }}
+            </span>
+            <span class="trend-meta-sep" v-if="trendMeta.tradeDate">·</span>
+            <span class="trend-meta-item" v-if="trendMeta.count">{{ trendMeta.count }} 个数据点</span>
+            <span class="trend-meta-sep">·</span>
+            <span class="trend-meta-item">{{ granularityLabel }}</span>
           </div>
           <LineTrend
             v-if="trendSeries.length && trendSeries[0].points.length"
@@ -167,10 +171,15 @@ const granularityLabel = computed(
 const trendUnavailable = computed(() => !trendAvailable.value)
 
 const trendMeta = computed(() => {
-  if (!trendPoints.value.length) return null
+  const pts = trendPoints.value
+  if (!pts.length) return null
+  const first = String(pts[0].time).slice(0, 10)
+  const last = String(pts[pts.length - 1].time).slice(0, 10)
+  const isDaily = granularity.value === 'daily'
   return {
-    tradeDate: String(trendPoints.value[0].time).slice(0, 10),
-    count: trendPoints.value.length
+    // 日频显示区间，避免只显示首个交易日造成误读
+    tradeDate: isDaily && first !== last ? `${first} ~ ${last}` : last,
+    count: pts.length
   }
 })
 
@@ -290,6 +299,12 @@ init()
 }
 .chip:hover { border-color: var(--blue); color: var(--text-1); }
 .chip.active { background: rgba(59, 130, 246, .18); border-color: var(--blue); color: #fff; }
+.trend-meta {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  margin-bottom: 6px; font-size: 12px; color: var(--text-3);
+}
+.trend-meta-item { white-space: nowrap; }
+.trend-meta-sep { color: var(--border); }
 .bar-wrap { height: 8px; background: rgba(148, 163, 184, .12); border-radius: 4px; overflow: hidden; }
 .bar { height: 100%; border-radius: 4px; transition: width .3s ease; }
 </style>
