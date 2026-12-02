@@ -4,6 +4,7 @@ from __future__ import annotations
 from app.collectors.base import BaseCollector
 from app.core.database import get_session_factory
 from app.core.logger import get_logger
+from app.models import SectorStockRelation
 from app.repositories import sector_repo, stock_repo
 from app.sources.eastmoney import fetch_constituents
 
@@ -13,19 +14,21 @@ log = get_logger(__name__)
 class ConstituentCollector(BaseCollector):
     """全量同步板块成分股。
 
-    force=False 时跳过已有当前成分股的板块，便于中断后继续跑。
+    默认全量同步全部板块（约 7 分钟，每日一次可接受）。
+    skip_synced=True 时跳过「已经有当前成分股关系」的板块，仅用于中断后续跑。
+    注意：每日任务不能用 skip_synced——那样首次全量同步之后，
+    每日任务会永久跳过所有板块，成分股变动永远发现不了。
     """
 
     name = "constituent_sync"
 
-    def __init__(self, force: bool = False, limit: int | None = None) -> None:
-        self.force = force
+    def __init__(self, skip_synced: bool = False, limit: int | None = None) -> None:
+        self.skip_synced = skip_synced
         self.limit = limit
 
     async def collect(self, client) -> dict:
         from sqlalchemy import distinct, select
 
-        from app.models import SectorStockRelation
 
         session = get_session_factory()()
         try:
@@ -33,7 +36,9 @@ class ConstituentCollector(BaseCollector):
             if not sectors:
                 return {"rows_written": 0, "message": "无板块基础数据，跳过成分股同步"}
 
-            if not self.force:
+            if self.skip_synced:
+                # 仅用于中断续跑：跳过已有当前关系的板块。
+                # 每日任务必须用默认值(False)，否则永远发现不了成分股变动。
                 done = set(
                     session.execute(
                         select(distinct(SectorStockRelation.sector_code)).where(
